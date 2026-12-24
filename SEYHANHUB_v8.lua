@@ -1,17 +1,3 @@
-if getrawmetatable then
-    local mt = getrawmetatable(game)
-    if mt then
-        local old
-        setreadonly(mt, false)
-        old = mt.__namecall
-        mt.__namecall = newcclosure(function(self, ...)
-            if getnamecallmethod() == "Kick" then return end
-            return old(self, ...)
-        end)
-        setreadonly(mt, true)
-    end
-end
-
 -- FEED ortak sunucu adresi (Firebase Realtime Database). Bos kalirsa Feed yalnizca bu cihazda calisir.
 _G.__SeyhanFeedUrl = "https://feed-9c8cf-default-rtdb.firebaseio.com"
 
