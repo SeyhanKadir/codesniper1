@@ -1,3 +1,17 @@
+if getrawmetatable then
+    local mt = getrawmetatable(game)
+    if mt then
+        local old
+        setreadonly(mt, false)
+        old = mt.__namecall
+        mt.__namecall = newcclosure(function(self, ...)
+            if getnamecallmethod() == "Kick" then return end
+            return old(self, ...)
+        end)
+        setreadonly(mt, true)
+    end
+end
+
 -- FEED ortak sunucu adresi (Firebase Realtime Database). Bos kalirsa Feed yalnizca bu cihazda calisir.
 _G.__SeyhanFeedUrl = "https://feed-9c8cf-default-rtdb.firebaseio.com"
 
@@ -2887,13 +2901,29 @@ local function loadRewardCatalog()
     return rewardCatalog
 end
 
+-- sadece rakamdan olusan adlar ("25" gibi) "$2.25M" veya "25 saniye" icinde eslesmesin:
+-- yalnizca metnin tamami bu ad ise (istersen basinda mutasyonla) kabul edilir
+local function isWholeName(text, norm)
+    local rest = text:gsub("^ (.-) $", "%1")
+    if rest == norm then return true end
+    for _, m in ipairs(mutationList or {}) do
+        if rest == m.norm .. " " .. norm or rest == m.keynorm .. " " .. norm then return true end
+    end
+    return false
+end
+
 function findReward(message)
     local text = " " .. rewardNorm(message) .. " "
     local alt = text:gsub(" ve ", " and ")
     for _, entry in ipairs(loadRewardCatalog()) do
         local needle = " " .. entry.norm .. " "
-        if text:find(needle, 1, true) then return entry, text end
-        if alt ~= text and alt:find(needle, 1, true) then return entry, alt end
+        if entry.norm:match("^[%d ]+$") then
+            if isWholeName(text, entry.norm) then return entry, text end
+        elseif text:find(needle, 1, true) then
+            return entry, text
+        elseif alt ~= text and alt:find(needle, 1, true) then
+            return entry, alt
+        end
     end
     return nil
 end
@@ -3975,11 +4005,15 @@ task.delay(1.5, function() if HUB.alive then HUB.notice("SEYHANHUB Ready", "noti
         return v
     end
 
+    -- Feed'de gosterilmeyecek hatali adlar (eski kayitlar ve sunucudan gelenler dahil)
+    local BAD_NAMES = { ["25"] = true, ["coderedeemed"] = true, ["alreadyredeemed"] = true }
+
     local function add(e, id)
         if type(e) ~= "table" or type(id) ~= "string" or byId[id] then return false end
         local u, t = tonumber(e.u), tonumber(e.t)
         local n, b = clean(e.n, 40), clean(e.b, 60)
         if not (u and t and n and b) then return false end
+        if BAD_NAMES[b:lower():gsub("[^%w]", "")] then return false end
         local rec = { id = id, u = math.floor(u), n = n, b = b, k = clean(e.k, 60), m = clean(e.m, 30), t = math.floor(t),
             own = math.floor(u) == localPlayer.UserId, sent = e.sent == true }
         byId[id] = rec
